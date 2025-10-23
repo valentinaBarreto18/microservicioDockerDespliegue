@@ -1,0 +1,103 @@
+version: '3.8'
+
+services:
+  # Base de datos para Family Service
+  postgres-family:
+    image: postgres:15-alpine
+    container_name: postgres-family-db
+    environment:
+      POSTGRES_DB: family_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+    ports:
+      - "5432:5432"
+    volumes:
+      - family-data:/var/lib/postgresql/data
+    networks:
+      - family-agenda-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Base de datos para Event Service
+  postgres-event:
+    image: postgres:15-alpine
+    container_name: postgres-event-db
+    environment:
+      POSTGRES_DB: event_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+    ports:
+      - "5433:5432"
+    volumes:
+      - event-data:/var/lib/postgresql/data
+    networks:
+      - family-agenda-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Family Service
+  family-service:
+    build:
+      context: ./family-service
+      dockerfile: Dockerfile
+    container_name: family-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_R2DBC_URL: r2dbc:postgresql://postgres-family:5432/family_db
+      SPRING_R2DBC_USERNAME: postgres
+      SPRING_R2DBC_PASSWORD: postgres123
+    depends_on:
+      postgres-family:
+        condition: service_healthy
+    networks:
+      - family-agenda-network
+    restart: unless-stopped
+
+  # Event Service
+  event-service:
+    build:
+      context: ./event-service
+      dockerfile: Dockerfile
+    container_name: event-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_R2DBC_URL: r2dbc:postgresql://postgres-event:5432/event_db
+      SPRING_R2DBC_USERNAME: postgres
+      SPRING_R2DBC_PASSWORD: postgres123
+    depends_on:
+      postgres-event:
+        condition: service_healthy
+    networks:
+      - family-agenda-network
+    restart: unless-stopped
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      - family-service
+      - event-service
+    networks:
+      - family-agenda-network
+    restart: unless-stopped
+
+networks:
+  family-agenda-network:
+    driver: bridge
+
+volumes:
+  family-data:
+  event-data:

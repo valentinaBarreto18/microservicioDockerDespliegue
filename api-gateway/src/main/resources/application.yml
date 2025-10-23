@@ -1,0 +1,51 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      routes:
+        # Rutas para Family Service
+        - id: family-service
+          uri: http://family-service:8081
+          predicates:
+            - Path=/api/families/**, /api/members/**
+          filters:
+            - RewritePath=/api/(?<segment>.*), /$\{segment}
+
+        # Rutas para Event Service
+        - id: event-service
+          uri: http://event-service:8082
+          predicates:
+            - Path=/api/events/**
+          filters:
+            - RewritePath=/api/(?<segment>.*), /$\{segment}
+
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowed-origins: "*"
+            allowed-methods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowed-headers: "*"
+            allow-credentials: false
+
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    reactor.netty: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: always
